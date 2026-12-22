@@ -8,7 +8,7 @@ from temporalio.common import RetryPolicy
 from badgerdoc_common import agent_logger
 from badgerdoc_common.activities import document
 from badgerdoc_common.badgerdoc_event import BadgerdocEvent
-from badgerdoc_convert.activities import dzi, pdf
+from badgerdoc_convert.activities import dzi, pdf, pdf_html
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,28 @@ class BadgerdocPNGConvertWorkflow:
             raise BadgerdocPNGConvertError("Failed to process document") from e
 
         return result
+
+
+@workflow.defn
+class BadgerdocPDFHTMLConvertWorkflow:
+
+    @workflow.run
+    async def run(self, request_data: BadgerdocEvent) -> Any:
+        logger.info("Starting BadgerDoc PDF -> hOCR convert")
+
+        return await workflow.execute_activity(
+            pdf_html.convert_pdf_to_hocr,
+            request_data.document_id,
+            start_to_close_timeout=timedelta(
+                seconds=MAXIMUM_CONVERT_TIMEOUT_SECONDS
+            ),
+            retry_policy=RetryPolicy(
+                initial_interval=timedelta(seconds=1),
+                backoff_coefficient=2.0,
+                maximum_interval=timedelta(seconds=100),
+                maximum_attempts=3,
+            ),
+        )
 
 
 @workflow.defn
