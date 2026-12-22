@@ -37,9 +37,7 @@ def _union(boxes: list[Box]) -> Box:
 def _slice_box(word: Word, start: int, end: int) -> Box:
     """Box of word["text"][start:end], exact when chars are known."""
     text = word["text"]
-    owners = [
-        char for char in word.get("chars") or [] for _ in char["text"]
-    ]
+    owners = [char for char in word.get("chars") or [] for _ in char["text"]]
     if len(owners) == len(text):
         return _union([_box(char) for char in owners[start:end]])
     # No per-character boxes: split the word box by character count.
@@ -99,15 +97,13 @@ def group_lines(words: list[Word]) -> list[list[Word]]:
 def group_blocks(lines: list[list[Word]]) -> list[list[list[Word]]]:
     """Group lines into blocks; a large vertical gap starts a block."""
     blocks: list[list[list[Word]]] = []
-    previous: Box | None = None
+    bottom = height = 0.0
     for line in lines:
         box = _union([_box(word) for word in line])
-        if previous is None or box[1] - previous[3] > BLOCK_GAP_RATIO * (
-            previous[3] - previous[1]
-        ):
+        if not blocks or box[1] - bottom > BLOCK_GAP_RATIO * height:
             blocks.append([])
         blocks[-1].append(line)
-        previous = box
+        bottom, height = box[3], box[3] - box[1]
     return blocks
 
 

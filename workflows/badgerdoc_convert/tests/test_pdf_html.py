@@ -3,6 +3,7 @@ from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.pdf_factory import make_pdf
 
 from badgerdoc_convert.activities import pdf_html as activity_module
 from badgerdoc_convert.activities.pdf_html import (
@@ -10,7 +11,6 @@ from badgerdoc_convert.activities.pdf_html import (
     pdf_to_hocr_pages,
 )
 from badgerdoc_convert.pdf_html import page_to_hocr, split_placeholders
-from tests.pdf_factory import make_pdf
 
 SAMPLE = [
     [
@@ -24,8 +24,13 @@ SAMPLE = [
 
 
 def _word(text: str) -> dict:
-    return {"text": text, "x0": 0.0, "x1": 10.0 * len(text), "top": 0.0,
-            "bottom": 10.0}
+    return {
+        "text": text,
+        "x0": 0.0,
+        "x1": 10.0 * len(text),
+        "top": 0.0,
+        "bottom": 10.0,
+    }
 
 
 def _keys(text: str) -> list[str | None]:
@@ -52,8 +57,13 @@ def test_placeholder_grammar(text, expected):
 def test_split_keeps_text_and_excludes_punctuation_from_box():
     word = _word("#name,")
     word["chars"] = [
-        {"text": char, "x0": 10.0 * i, "x1": 10.0 * (i + 1), "top": 0.0,
-         "bottom": 10.0}
+        {
+            "text": char,
+            "x0": 10.0 * i,
+            "x1": 10.0 * (i + 1),
+            "top": 0.0,
+            "bottom": 10.0,
+        }
         for i, char in enumerate(word["text"])
     ]
     placeholder, comma = split_placeholders(word)
@@ -111,26 +121,31 @@ def _patched_api(pdf_bytes: bytes):
 
     return (
         patch.object(
-            activity_module, "badgerdoc_get_document",
+            activity_module,
+            "badgerdoc_get_document",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch.object(
-            activity_module.badgerdoc_http, "badgerdoc_download",
+            activity_module.badgerdoc_http,
+            "badgerdoc_download",
             new=AsyncMock(side_effect=download),
         ),
         patch.object(
-            activity_module, "badgerdoc_create_extraction",
+            activity_module,
+            "badgerdoc_create_extraction",
             new=AsyncMock(return_value=MagicMock(id=7)),
         ),
         patch.object(
-            activity_module, "badgerdoc_create_extraction_page",
+            activity_module,
+            "badgerdoc_create_extraction_page",
             new=AsyncMock(),
         ),
         patch.object(
             activity_module, "badgerdoc_finish_extraction", new=AsyncMock()
         ),
         patch.object(
-            activity_module.activity, "info",
+            activity_module.activity,
+            "info",
             return_value=MagicMock(workflow_id="wf-1"),
         ),
     )
@@ -139,8 +154,14 @@ def _patched_api(pdf_bytes: bytes):
 @pytest.mark.asyncio
 async def test_convert_pdf_to_hocr_creates_completed_extraction():
     patches = _patched_api(make_pdf(SAMPLE))
-    with patches[0], patches[1], patches[2] as create, patches[3] as page, \
-            patches[4] as finish, patches[5]:
+    with (
+        patches[0],
+        patches[1],
+        patches[2] as create,
+        patches[3] as page,
+        patches[4] as finish,
+        patches[5],
+    ):
         result = await convert_pdf_to_hocr(123)
 
     request = create.await_args.args[0]
@@ -158,8 +179,14 @@ async def test_convert_pdf_to_hocr_creates_completed_extraction():
 @pytest.mark.asyncio
 async def test_convert_pdf_to_hocr_skips_pdf_without_text():
     patches = _patched_api(make_pdf([[]]))
-    with patches[0], patches[1], patches[2] as create, patches[3], \
-            patches[4], patches[5]:
+    with (
+        patches[0],
+        patches[1],
+        patches[2] as create,
+        patches[3],
+        patches[4],
+        patches[5],
+    ):
         result = await convert_pdf_to_hocr(123)
 
     create.assert_not_awaited()
