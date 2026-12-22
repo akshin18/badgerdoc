@@ -27,9 +27,10 @@ When a PDF with a text layer is uploaded, `BadgerdocPDFHTMLConvertWorkflow`
 `PDF HTML` tab next to the page image.
 
 A placeholder is a token `#name` in the document text: `#` followed by
-`[A-Za-z_][A-Za-z0-9_]*`, where the character before `#` is not a word
-character or another `#` (`C#`, `a#b`, `##x` and `#123` are not placeholders).
-It is stored as a word that carries its key:
+`[A-Za-z_][A-Za-z0-9_]*`. The character before `#` is not a word character
+or another `#`, and the character after the name is not a word character
+(`C#`, `a#b`, `##x`, `#123` and `#naïve` are not placeholders). It is stored
+as a word that carries its key:
 
 ```html
 <span class='ocrx_word' id='word_1_7' title='bbox 120 88 260 101'
@@ -46,5 +47,7 @@ Editing a placeholder in the `PDF HTML` tab saves the changed pages as a new
 [latest extraction pages endpoint](/swagger/#/Document/document_extraction-page_latest_list)
 with `tags=pdf-html` then returns the newest content of every page, and the
 viewer draws each saved value over the page image at the placeholder's bbox.
+The bbox is relative to the page's crop box, which is what the page image
+shows.
 
 PDFs without a text layer get no `pdf-html` extraction.
