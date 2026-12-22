@@ -7,6 +7,11 @@ export const mockTagsAdapter: TagsAdapter = {
     void delay(200)
     return [
       {
+        order: 0,
+        literal: 'PDF HTML',
+        tag: 'pdf-html',
+      },
+      {
         order: 1,
         literal: 'Deepseek OCR 2',
         tag: 'deepseek-ocr-2',

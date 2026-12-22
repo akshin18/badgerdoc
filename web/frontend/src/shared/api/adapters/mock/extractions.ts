@@ -5,23 +5,38 @@ import {
   extractionMock,
   extractionPageMock,
   extractionPageMocksByNumber,
+  pdfHtmlExtractionMock,
 } from '@/mocks/data/extractions'
 import { BadgerDocExtraction, BadgerDocExtractionPage } from '@/shared/api/badgerdoc'
+
+const PDF_HTML_TAG = 'pdf-html'
+
+// Placeholder pages saved in this session, so mock mode shows saved values.
+const savedPdfHtmlPages = new Map<number, string>()
 
 export const mockExtractionsAdapter: ExtractionsAdapter = {
   getLatestExtraction: async (
     _documentId: string,
-    _tags?: string
+    tags?: string
   ): Promise<BadgerDocExtractionPage[]> => {
     void delay(200)
+    if (tags === PDF_HTML_TAG) {
+      return pdfHtmlExtractionMock.map((page) => ({
+        ...page,
+        content: savedPdfHtmlPages.get(page.page_number) ?? page.content,
+      }))
+    }
     return extractionMock
   },
   createExtraction: async (): Promise<BadgerDocExtraction> => {
     void delay(200)
     return createExtractionMock
   },
-  createExtractionPage: async (): Promise<BadgerDocExtractionPage> => {
+  createExtractionPage: async (params): Promise<BadgerDocExtractionPage> => {
     void delay(200)
+    if (params.content?.includes('data-placeholder')) {
+      savedPdfHtmlPages.set(params.pageNumber, params.content)
+    }
     return extractionPageMock
   },
   updateExtractionPage: async (params): Promise<BadgerDocExtractionPage> => {

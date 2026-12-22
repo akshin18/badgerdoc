@@ -1,6 +1,7 @@
 import page1 from './page_1.hocr'
 import page2 from './page_2.hocr'
 import page3 from './page_3.hocr'
+import pdfHtmlPage1 from './pdf_html_page_1.hocr'
 import { BadgerDocExtraction, BadgerDocExtractionPage } from '@/shared/api/badgerdoc'
 
 export const extractionPageMocksByNumber: Record<number, string> = {
@@ -44,3 +45,11 @@ export const extractionPageMock: BadgerDocExtractionPage = {
   created_at: '2026-03-27T06:17:46.454317Z',
   updated_at: '2026-03-27T06:17:46.454328Z',
 }
+
+/** Extraction tagged `pdf-html`: PDF text layer as hOCR with placeholders. */
+export const pdfHtmlExtractionMock: BadgerDocExtractionPage[] = [
+  {
+    page_number: 1,
+    content: pdfHtmlPage1,
+  },
+]
