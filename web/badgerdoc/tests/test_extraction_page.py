@@ -237,6 +237,36 @@ class ExtractionPageAPITestCase(TestCase):
         self.assertIn("content", resp.data)
         self.assertEqual(resp.data["page_number"], 1)
 
+    def test_create_extraction_page_accepts_placeholder_markup(self):
+        """Contract of the PDF HTML tab: strict hOCR + data-placeholder."""
+        self.client.force_authenticate(user=self.owner)
+        content = sample_correct_hocr.replace(
+            "<span class='ocrx_word' id='word_1_1' "
+            "title='bbox 227 14 350 29; x_wconf 92'>REP-0360735</span>",
+            "<span class='ocrx_word' id='word_1_1' "
+            "title='bbox 227 14 350 29' "
+            "data-placeholder='client_name'>ACME Ltd</span>",
+        )
+        self.assertIn("data-placeholder", content)
+
+        extraction_obj = self._create_extraction(
+            status=extraction.ExtractionStatus.IN_PROGRESS,
+            tags=["pdf-html", "user-input"],
+        )
+        resp = self.client.post(
+            self._url_create_page(),
+            {
+                "extraction_id": extraction_obj.id,
+                "page_number": 1,
+                "content": content,
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertIn(
+            "data-placeholder='client_name'>ACME Ltd<", resp.data["content"]
+        )
+
     def test_create_extraction_page_hocr_validation(self):
         self.client.force_authenticate(user=self.owner)
 
