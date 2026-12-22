@@ -31,8 +31,8 @@ Automated, all passing:
 | Python static | `black`, `isort`, `mypy`, `pylint` on changed files | clean, pylint 10/10 |
 
 Manual, on the Docker stack (db, minio, temporal, web, nginx, lifecycle,
-convert) with the production frontend build, driven by a headless Chrome
-script:
+convert), driven by a headless Chrome script against the production
+frontend build and the Vite dev server:
 
 | Criterion | Observed |
 |---|---|
@@ -47,6 +47,9 @@ Not verified:
 
 - OCR tabs with real OCR output (AC5.1): no VLM servers on this machine.
   Covered by the unchanged existing test suites only.
-- AC3.5 (failed save) and the non-staff permission case: unit tests only.
+- AC3.5 (failed save): unit tests only.
+- A user without `view_other_users_extractions`: not tested. Such a user
+  should see "No data available", as for OCR extractions (design,
+  assumption 5).
 - Browsers other than Chrome. `field-sizing: content` falls back to the
   `size` attribute where unsupported.
