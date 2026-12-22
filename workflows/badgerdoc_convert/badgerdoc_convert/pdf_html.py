@@ -6,12 +6,19 @@ one page, output is the hOCR document for that page.
 
 import re
 from html import escape
+from operator import itemgetter
 from typing import Any
+
+from pdfplumber.utils import cluster_objects
 
 PDF_HTML_TAG = "pdf-html"
 
-# "#name": the "#" must not follow a word character or another "#".
-PLACEHOLDER_RE = re.compile(r"(?<![\w#])#([A-Za-z_][A-Za-z0-9_]*)")
+# "#name": the "#" must not follow a word character or another "#", and
+# the name must not run into other letters ("#naïve" is not "#na").
+PLACEHOLDER_RE = re.compile(r"(?<![\w#])#([A-Za-z_][A-Za-z0-9_]*)(?!\w)")
+
+# Words whose bottoms are this close (PDF points) are on one line.
+LINE_TOLERANCE = 3
 
 # A line that starts lower than this share of the previous line height
 # below the previous line starts a new block.
@@ -79,19 +86,10 @@ def split_placeholders(word: Word) -> list[Word]:
 
 
 def group_lines(words: list[Word]) -> list[list[Word]]:
-    """Group words into lines by vertical overlap, left to right."""
-    lines: list[list[Word]] = []
-    top = bottom = 0.0
-    for word in sorted(words, key=lambda item: (item["top"], item["x0"])):
-        center = (word["top"] + word["bottom"]) / 2
-        if lines and top <= center <= bottom:
-            lines[-1].append(word)
-            top = min(top, word["top"])
-            bottom = max(bottom, word["bottom"])
-        else:
-            lines.append([word])
-            top, bottom = word["top"], word["bottom"]
-    return [sorted(line, key=lambda item: item["x0"]) for line in lines]
+    """Group words into lines by baseline, top to bottom, left to right."""
+    lines = cluster_objects(words, itemgetter("bottom"), LINE_TOLERANCE)
+    lines.sort(key=lambda line: min(word["top"] for word in line))
+    return [sorted(line, key=itemgetter("x0")) for line in lines]
 
 
 def group_blocks(lines: list[list[Word]]) -> list[list[list[Word]]]:
@@ -107,21 +105,21 @@ def group_blocks(lines: list[list[Word]]) -> list[list[list[Word]]]:
     return blocks
 
 
-def page_to_hocr(
-    words: list[Word],
-    width: float,
-    height: float,
-    page_num: int,
-    origin: tuple[float, float] = (0.0, 0.0),
-) -> str:
-    """Build the hOCR document of one page; bboxes are in [0, 1000]."""
+def page_to_hocr(words: list[Word], page_box: Box, page_num: int) -> str:
+    """Build the hOCR document of one page.
+
+    Bboxes are in [0, 1000], relative to page_box: the part of the page
+    that is rendered as its image.
+    """
+    left, upper = page_box[0], page_box[1]
+    width, height = page_box[2] - left, page_box[3] - upper
 
     def title(box: Box) -> str:
         scaled = (
-            (box[0] - origin[0]) / width,
-            (box[1] - origin[1]) / height,
-            (box[2] - origin[0]) / width,
-            (box[3] - origin[1]) / height,
+            (box[0] - left) / width,
+            (box[1] - upper) / height,
+            (box[2] - left) / width,
+            (box[3] - upper) / height,
         )
         values = [max(0, min(1000, round(value * 1000))) for value in scaled]
         return "bbox " + " ".join(str(value) for value in values)
@@ -164,11 +162,13 @@ def page_to_hocr(
                     word_id += 1
                     key = part["placeholder"]
                     marker = f" data-placeholder='{key}'" if key else ""
+                    # The API rejects NUL, which broken fonts can produce.
+                    text = escape(part["text"].replace("\x00", ""))
                     pieces.append(
                         f"<span class='ocrx_word' "
                         f"id='word_{page_num}_{word_id}' "
                         f"title='{title(_box(part))}'{marker}>"
-                        f"{escape(part['text'])}</span>"
+                        f"{text}</span>"
                     )
                 rendered.append("".join(pieces))
             out.append(

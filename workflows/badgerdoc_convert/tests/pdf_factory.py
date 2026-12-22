@@ -7,7 +7,7 @@ def _escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def make_pdf(pages: list[list[Line]]) -> bytes:
+def make_pdf(pages: list[list[Line]], page_extra: str = "") -> bytes:
     kids = " ".join(f"{4 + 2 * index} 0 R" for index in range(len(pages)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -23,7 +23,7 @@ def make_pdf(pages: list[list[Line]]) -> bytes:
             (
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
                 "/Resources << /Font << /F1 3 0 R >> >> "
-                f"/Contents {5 + 2 * index} 0 R >>"
+                f"/Contents {5 + 2 * index} 0 R {page_extra}>>"
             ).encode()
         )
         objects.append(

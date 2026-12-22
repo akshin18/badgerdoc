@@ -4,6 +4,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
 
 from badgerdoc_common import agent_logger
 from badgerdoc_common.activities import document
@@ -56,19 +57,27 @@ class BadgerdocPDFHTMLConvertWorkflow:
     async def run(self, request_data: BadgerdocEvent) -> Any:
         logger.info("Starting BadgerDoc PDF -> hOCR convert")
 
-        return await workflow.execute_activity(
-            pdf_html.convert_pdf_to_hocr,
-            request_data.document_id,
-            start_to_close_timeout=timedelta(
-                seconds=MAXIMUM_CONVERT_TIMEOUT_SECONDS
-            ),
-            retry_policy=RetryPolicy(
-                initial_interval=timedelta(seconds=1),
-                backoff_coefficient=2.0,
-                maximum_interval=timedelta(seconds=100),
-                maximum_attempts=3,
-            ),
-        )
+        try:
+            return await workflow.execute_activity(
+                pdf_html.convert_pdf_to_hocr,
+                request_data.document_id,
+                start_to_close_timeout=timedelta(
+                    seconds=MAXIMUM_CONVERT_TIMEOUT_SECONDS
+                ),
+                retry_policy=RetryPolicy(
+                    initial_interval=timedelta(seconds=1),
+                    backoff_coefficient=2.0,
+                    maximum_interval=timedelta(seconds=100),
+                    maximum_attempts=3,
+                ),
+            )
+        except ActivityError:
+            # The lifecycle workflow fails when any child fails, and that
+            # terminates the PNG conversion running next to this one. The
+            # HTML view is optional, so its failure must not cost the
+            # document its page images.
+            logger.exception("PDF -> hOCR convert failed")
+            return None
 
 
 @workflow.defn

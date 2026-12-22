@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 class PDFHTMLConvertResult:
     extraction_id: int | None
     pages_converted: int
-    placeholders_found: int
 
 
 def pdf_to_hocr_pages(buffer: BinaryIO) -> list[str]:
@@ -35,17 +34,13 @@ def pdf_to_hocr_pages(buffer: BinaryIO) -> list[str]:
     has_text = False
     with pdfplumber.open(buffer) as pdf:
         for page_num, page in enumerate(pdf.pages, start=1):
-            words = page.extract_words(return_chars=True)
-            has_text = has_text or bool(words)
-            pages.append(
-                page_to_hocr(
-                    words,
-                    float(page.width),
-                    float(page.height),
-                    page_num,
-                    origin=(float(page.bbox[0]), float(page.bbox[1])),
-                )
+            # A ratio, not points: small text has small spaces too.
+            words = page.extract_words(
+                return_chars=True, x_tolerance_ratio=0.15
             )
+            has_text = has_text or bool(words)
+            # The page image is rendered from the crop box.
+            pages.append(page_to_hocr(words, page.cropbox, page_num))
     return pages if has_text else []
 
 
@@ -59,7 +54,7 @@ async def convert_pdf_to_hocr(document_id: int) -> PDFHTMLConvertResult:
     pages = await asyncio.to_thread(pdf_to_hocr_pages, buffer)
     if not pages:
         logger.info("Document %s has no text layer, skipping", document_id)
-        return PDFHTMLConvertResult(None, 0, 0)
+        return PDFHTMLConvertResult(None, 0)
 
     extraction = await badgerdoc_create_extraction(
         CreateExtractionRequest(
@@ -78,13 +73,7 @@ async def convert_pdf_to_hocr(document_id: int) -> PDFHTMLConvertResult:
         )
     await badgerdoc_finish_extraction(FinishExtractionRequest(extraction.id))
 
-    placeholders_found = sum(
-        content.count("data-placeholder=") for content in pages
-    )
     logger.info(
-        "Document %s converted to hOCR: %d pages, %d placeholders",
-        document_id,
-        len(pages),
-        placeholders_found,
+        "Document %s converted to hOCR: %d pages", document_id, len(pages)
     )
-    return PDFHTMLConvertResult(extraction.id, len(pages), placeholders_found)
+    return PDFHTMLConvertResult(extraction.id, len(pages))

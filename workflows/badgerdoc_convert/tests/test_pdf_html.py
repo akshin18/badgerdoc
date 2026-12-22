@@ -1,6 +1,7 @@
 import re
 from io import BytesIO
-from unittest.mock import AsyncMock, MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from tests.pdf_factory import make_pdf
@@ -47,6 +48,7 @@ def _keys(text: str) -> list[str | None]:
         ("a#b", [None]),
         ("##x", [None]),
         ("#123", [None]),
+        ("#naïve", [None]),
         ("plain", [None]),
     ],
 )
@@ -108,86 +110,110 @@ def test_pdf_to_hocr_pages_marks_placeholders_with_boxes():
 
 def test_page_to_hocr_escapes_text():
     word = _word("<b>&")
-    assert "&lt;b&gt;&amp;" in page_to_hocr([word], 100, 100, 1)
+    assert "&lt;b&gt;&amp;" in page_to_hocr([word], (0, 0, 100, 100), 1)
+
+
+def _lines(content: str) -> list[str]:
+    return [
+        re.sub(r"<[^>]+>", "", line).strip()
+        for line in re.findall(r"<span class='ocr_line'.*</span>", content)
+    ]
+
+
+def test_boxes_are_relative_to_the_crop_box():
+    # The page image is rendered from the CropBox, not the MediaBox.
+    pdf = make_pdf([[(72, 720, 12, "#name")]], "/CropBox [50 300 562 792] ")
+    (content,) = pdf_to_hocr_pages(BytesIO(pdf))
+    x0, y0, _, y1 = map(
+        int, re.search(r"bbox (\d+) (\d+) (\d+) (\d+)' data", content).groups()
+    )
+    assert x0 == round((72 - 50) / 512 * 1000)
+    assert 115 < y0 < y1 < 160
+
+
+def test_small_lines_next_to_a_tall_word_stay_separate():
+    pdf = make_pdf(
+        [
+            [
+                (72, 700, 40, "TITLE"),
+                (300, 722, 10, "first line #a"),
+                (300, 704, 10, "second line #b"),
+            ]
+        ]
+    )
+    (content,) = pdf_to_hocr_pages(BytesIO(pdf))
+    assert _lines(content) == ["TITLE", "first line #a", "second line #b"]
+
+
+def test_placeholder_found_when_small_text_has_no_space_glyphs():
+    # 2.78pt is the width of a Helvetica space at 10pt.
+    pdf = make_pdf([[(72, 720, 10, "Dear"), (96.45, 720, 10, "#client_name")]])
+    (content,) = pdf_to_hocr_pages(BytesIO(pdf))
+    assert "data-placeholder='client_name'" in content
+
+
+def test_page_to_hocr_drops_null_characters():
+    # The API rejects content with NUL (broken ToUnicode maps produce it).
+    assert "\x00" not in page_to_hocr([_word("a\x00b")], (0, 0, 100, 100), 1)
 
 
 def test_pdf_without_text_layer_gives_no_pages():
     assert pdf_to_hocr_pages(BytesIO(make_pdf([[]]))) == []
 
 
-def _patched_api(pdf_bytes: bytes):
-    async def download(buffer, _document):
-        buffer.write(pdf_bytes)
-
-    return (
-        patch.object(
-            activity_module,
-            "badgerdoc_get_document",
-            new=AsyncMock(return_value=MagicMock()),
-        ),
-        patch.object(
-            activity_module.badgerdoc_http,
-            "badgerdoc_download",
-            new=AsyncMock(side_effect=download),
-        ),
-        patch.object(
-            activity_module,
-            "badgerdoc_create_extraction",
-            new=AsyncMock(return_value=MagicMock(id=7)),
-        ),
-        patch.object(
-            activity_module,
-            "badgerdoc_create_extraction_page",
-            new=AsyncMock(),
-        ),
-        patch.object(
-            activity_module, "badgerdoc_finish_extraction", new=AsyncMock()
-        ),
-        patch.object(
-            activity_module.activity,
-            "info",
-            return_value=MagicMock(workflow_id="wf-1"),
-        ),
+@pytest.fixture(name="api")
+def fixture_api(monkeypatch):
+    """Mocks of the Badgerdoc API calls; call it with the PDF to serve."""
+    api = SimpleNamespace(
+        create=AsyncMock(return_value=MagicMock(id=7)),
+        page=AsyncMock(),
+        finish=AsyncMock(),
+    )
+    for name, mock in (
+        ("badgerdoc_get_document", AsyncMock()),
+        ("badgerdoc_create_extraction", api.create),
+        ("badgerdoc_create_extraction_page", api.page),
+        ("badgerdoc_finish_extraction", api.finish),
+    ):
+        monkeypatch.setattr(activity_module, name, mock)
+    monkeypatch.setattr(
+        activity_module.activity,
+        "info",
+        lambda: MagicMock(workflow_id="wf-1"),
     )
 
+    def serve(pdf_bytes: bytes):
+        async def download(buffer, _document):
+            buffer.write(pdf_bytes)
+
+        monkeypatch.setattr(
+            activity_module.badgerdoc_http, "badgerdoc_download", download
+        )
+        return api
+
+    return serve
+
 
 @pytest.mark.asyncio
-async def test_convert_pdf_to_hocr_creates_completed_extraction():
-    patches = _patched_api(make_pdf(SAMPLE))
-    with (
-        patches[0],
-        patches[1],
-        patches[2] as create,
-        patches[3] as page,
-        patches[4] as finish,
-        patches[5],
-    ):
-        result = await convert_pdf_to_hocr(123)
+async def test_convert_pdf_to_hocr_creates_completed_extraction(api):
+    mocks = api(make_pdf(SAMPLE))
 
-    request = create.await_args.args[0]
+    result = await convert_pdf_to_hocr(123)
+
+    request = mocks.create.await_args.args[0]
     assert (request.document_id, request.tags) == (123, ["pdf-html"])
     assert request.temporal_job_id == "wf-1"
-    assert [call.args[0].page_number for call in page.await_args_list] == [
-        1,
-        2,
-    ]
-    assert finish.await_args.args[0].extraction_id == 7
+    pages = [call.args[0].page_number for call in mocks.page.await_args_list]
+    assert pages == [1, 2]
+    assert mocks.finish.await_args.args[0].extraction_id == 7
     assert (result.extraction_id, result.pages_converted) == (7, 2)
-    assert result.placeholders_found == 4
 
 
 @pytest.mark.asyncio
-async def test_convert_pdf_to_hocr_skips_pdf_without_text():
-    patches = _patched_api(make_pdf([[]]))
-    with (
-        patches[0],
-        patches[1],
-        patches[2] as create,
-        patches[3],
-        patches[4],
-        patches[5],
-    ):
-        result = await convert_pdf_to_hocr(123)
+async def test_convert_pdf_to_hocr_skips_pdf_without_text(api):
+    mocks = api(make_pdf([[]]))
 
-    create.assert_not_awaited()
+    result = await convert_pdf_to_hocr(123)
+
+    mocks.create.assert_not_awaited()
     assert result.extraction_id is None
