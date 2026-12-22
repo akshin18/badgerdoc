@@ -103,6 +103,31 @@ Regenerating the PDF and re-rendering PNG/DZI at 750 DPI on every keystroke
 commit would take seconds to minutes per page and was rejected for the
 time box; it is the natural follow-up for an "export filled PDF" feature.
 
+### D7 — Fix in the lifecycle workflow (found by this feature)
+
+`BadgerdocLifecycleWorkflow` gave every child workflow of one event the same
+workflow ID (`random_postfix=True` is passed to `run_child_workflow`, which
+ignores it). With one automatic workflow per event nobody noticed. Adding a
+second one for `document/on_create/pdf` made Temporal reject the second
+start: the lifecycle workflow failed, the first child was terminated and the
+PDF got no renditions. Seen in the first end-to-end run, not in unit tests.
+
+Fix: the registry entry ID is part of the child workflow ID. It is the
+smallest change that removes the collision and it keeps "one run per event
+per registry entry". The dead `random_postfix` flag was left alone because
+the manual-trigger path passes it too and may rely on duplicate IDs being
+rejected; that needs the owners' decision.
+
+### D8 — No `x_fsize` in the hOCR
+
+The first version stored the font size as `x_fsize`. The server validates
+pages saved by the UI with `hocr-spec` in strict mode, which rejects
+`x_fsize` unless the `ocrp_font` capability is declared, and the shared
+`toHOCR` helper does not declare it. The HTML view derives relative font
+size from the line box height instead, so the markup stays strict-valid and
+`toHOCR` is untouched. `data-placeholder` passes strict validation; a Django
+test pins that contract.
+
 ## Assumptions
 
 1. PDFs are digital-born (text layer). Scans are a follow-up.

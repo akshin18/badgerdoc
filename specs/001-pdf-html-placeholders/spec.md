@@ -1,6 +1,6 @@
 # Spec 001 — In-place editing of PDF placeholders
 
-Status: implemented (see `tasks.md` for what was verified)
+Status: implemented; see `tasks.md` for what was and was not verified.
 Source: take-home assignment brief, 5-hour time box.
 
 ## Problem

@@ -18,3 +18,33 @@ Layout definition:
 ID assumptions:
 - Each page has ID `page_<page number>`, such as `<div class="ocr_page" id="page_1" title="bbox 0 0 1190 1683; ppageno 0; scan_res 144 144">`, note `ppageno` is using 0-based indexing, compared to the IDs.
 - Each element of hOCR page has ID in format `<tag name>_<page number>_<tag index>` for example for page number 4, 5th block we will have `block_4_5`
+
+## PDF HTML and placeholders
+
+When a PDF with a text layer is uploaded, `BadgerdocPDFHTMLConvertWorkflow`
+(package `badgerdoc_convert`) stores its text as hOCR in an extraction tagged
+`pdf-html`, one extraction page per PDF page. The workspace shows it in the
+`PDF HTML` tab next to the page image.
+
+A placeholder is a token `#name` in the document text: `#` followed by
+`[A-Za-z_][A-Za-z0-9_]*`, where the character before `#` is not a word
+character or another `#` (`C#`, `a#b`, `##x` and `#123` are not placeholders).
+It is stored as a word that carries its key:
+
+```html
+<span class='ocrx_word' id='word_1_7' title='bbox 120 88 260 101'
+      data-placeholder='client_name'>#client_name</span>
+```
+
+- `data-placeholder` is the key. The element text is the current value.
+- A placeholder is unfilled while its text equals `#<key>`.
+- All occurrences of one key share one value.
+- The bbox covers the token only, without adjacent punctuation.
+
+Editing a placeholder in the `PDF HTML` tab saves the changed pages as a new
+`Completed` extraction tagged `pdf-html` and `user-input`. The
+[latest extraction pages endpoint](/swagger/#/Document/document_extraction-page_latest_list)
+with `tags=pdf-html` then returns the newest content of every page, and the
+viewer draws each saved value over the page image at the placeholder's bbox.
+
+PDFs without a text layer get no `pdf-html` extraction.

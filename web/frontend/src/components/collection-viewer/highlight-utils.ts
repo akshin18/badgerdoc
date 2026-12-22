@@ -163,7 +163,7 @@ const VALUE_OVERLAY_CLASS =
 // The box is a size container, so cqh units make the text follow the zoom.
 const VALUE_OVERLAY_TEXT_CLASS =
   'absolute left-0 top-0 flex h-full w-max min-w-full items-center whitespace-nowrap bg-white ' +
-  'px-[8cqh] text-[length:85cqh] leading-none text-black outline outline-1 outline-emerald-500/70'
+  'px-[8cqh] text-[length:100cqh] leading-none text-black outline outline-1 outline-emerald-500/70'
 
 export const createValueOverlayElement = (box: ValueOverlayBox): HTMLDivElement => {
   const el = document.createElement('div')
