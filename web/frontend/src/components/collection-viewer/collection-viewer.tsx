@@ -13,6 +13,7 @@ import { getApiAdapter } from '@/shared/api/adapters/factory'
 import { logger } from '@/shared/logger'
 import { toast } from 'sonner'
 import { useTouchNavigation } from './use-touch-navigation'
+import type { ValueOverlayBox } from '@/components/collection-viewer/highlight-utils'
 
 interface CollectionViewerProps {
   documentId: string
@@ -35,6 +36,9 @@ interface CollectionViewerProps {
   ) => void
   createdHighlightIds: Set<string>
   pageChatContext?: PageChatContext
+  /** Read-only texts drawn over the pages, e.g. saved placeholder values. */
+  valueOverlays?: Record<number, ValueOverlayBox[]>
+  onValueOverlayClick?: (box: ValueOverlayBox) => void
 }
 
 export function CollectionViewer({
@@ -51,6 +55,8 @@ export function CollectionViewer({
   onHighlightCreate,
   createdHighlightIds,
   pageChatContext,
+  valueOverlays,
+  onValueOverlayClick,
 }: CollectionViewerProps) {
   const { data: pages, isLoading } = useDocumentPages(documentId)
   const [isDownloading, setIsDownloading] = useState(false)
@@ -109,6 +115,8 @@ export function CollectionViewer({
     onHighlightClick,
     onHighlightUpdate,
     onHighlightCreate,
+    valueOverlays,
+    onValueOverlayClick,
   })
   const { goToPage } = useCurrentPageSync({
     viewer,
