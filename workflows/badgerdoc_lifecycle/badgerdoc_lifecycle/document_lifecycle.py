@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from temporalio import workflow
 
 from badgerdoc_common import agent_logger, workflow_execution
-from badgerdoc_common.badgerdoc_event import BadgerdocEvent
+from badgerdoc_common.badgerdoc_event import BadgerdocEvent, BadgerdocWorkflow
 
 
 @dataclass
@@ -14,7 +14,9 @@ class BadgerdocLifecycleDocumentWorkflowResult:
 @workflow.defn
 class BadgerdocLifecycleWorkflow:
 
-    def generate_workflow_id(self, request_data: BadgerdocEvent) -> str:
+    def generate_workflow_id(
+        self, request_data: BadgerdocEvent, workflow_data: BadgerdocWorkflow
+    ) -> str:
         if request_data.event_entity == "document":
             event_entity_id = request_data.document_id
         elif request_data.event_entity == "task":
@@ -24,7 +26,9 @@ class BadgerdocLifecycleWorkflow:
         else:
             event_entity_id = request_data.document_id
 
-        return f"badgerdoc-lifecycle-document-{request_data.document_id}-{request_data.event_entity}-{request_data.event_type}-triggered-{event_entity_id}"
+        # Several registry entries can match one event. The registry ID
+        # keeps child workflow IDs distinct; Temporal rejects duplicates.
+        return f"badgerdoc-lifecycle-document-{request_data.document_id}-{request_data.event_entity}-{request_data.event_type}-triggered-{event_entity_id}-{workflow_data.id}"
 
     @workflow.run
     async def run(
@@ -48,7 +52,9 @@ class BadgerdocLifecycleWorkflow:
                 workflow_data.temporal_workflow_type,
             )
 
-            workflow_id = self.generate_workflow_id(request_data)
+            workflow_id = self.generate_workflow_id(
+                request_data, workflow_data
+            )
             params = workflow_execution.BadgerdocWorkflowParams(
                 workflow_type=workflow_data.temporal_workflow_type,
                 task_queue=workflow_data.temporal_queue,
