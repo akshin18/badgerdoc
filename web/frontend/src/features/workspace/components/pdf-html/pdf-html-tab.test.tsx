@@ -35,6 +35,9 @@ function renderTab(props: Partial<Parameters<typeof PdfHtmlTab>[0]> = {}) {
   return { ...view, onSaveValue, onPageNavigate }
 }
 
+// happy-dom has no layout, so it does not implement scrollIntoView.
+Element.prototype.scrollIntoView = vi.fn()
+
 const inputs = (key: string) => screen.getAllByLabelText(`Placeholder ${key}`) as HTMLInputElement[]
 
 describe('PdfHtmlTab', () => {
@@ -75,20 +78,29 @@ describe('PdfHtmlTab', () => {
     expect(onSaveValue).toHaveBeenCalledExactlyOnceWith('start_date', '2027-02-02')
   })
 
-  it('does not save an unchanged value or an edit cancelled with Escape', async () => {
+  it('does not save a value typed back to what is saved', () => {
     const { onSaveValue } = renderTab()
     const input = inputs('start_date')[0]
 
+    fireEvent.change(input, { target: { value: 'typo' } })
+    fireEvent.change(input, { target: { value: '2027-01-01' } })
     fireEvent.blur(input)
 
-    input.focus()
-    fireEvent.change(input, { target: { value: 'typo' } })
+    expect(onSaveValue).not.toHaveBeenCalled()
+  })
+
+  it('saves a value typed back while the previous save is still running', async () => {
+    // "ACME" is on its way to the server; clearing the field must follow it.
+    const { onSaveValue } = renderTab({ savingKeys: new Set(['client_name']) })
+    const input = inputs('client_name')[0]
+
+    fireEvent.change(input, { target: { value: 'ACME' } })
+    fireEvent.change(input, { target: { value: '' } })
     await act(async () => {
-      fireEvent.keyDown(input, { key: 'Escape' })
+      fireEvent.blur(input)
     })
 
-    expect(onSaveValue).not.toHaveBeenCalled()
-    expect(input.value).toBe('2027-01-01')
+    expect(onSaveValue).toHaveBeenCalledExactlyOnceWith('client_name', '')
   })
 
   it('keeps the typed text when saving fails', async () => {
@@ -111,12 +123,6 @@ describe('PdfHtmlTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Page 1' }))
     expect(onPageNavigate).toHaveBeenLastCalledWith(1)
-  })
-
-  it('focuses the placeholder requested from the viewer', () => {
-    renderTab({ focusRequest: { key: 'client_name', page: 2, nonce: 1 } })
-
-    expect(document.activeElement).toBe(inputs('client_name')[1])
   })
 
   it('shows the empty state when there is no HTML extraction', () => {

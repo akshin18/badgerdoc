@@ -30,7 +30,6 @@ export interface UseExtractionHighlightsOptions {
   onHighlightCreate: (pageIndex: number, bbox: NormalizedBBox) => void
   /** Read-only texts drawn above the highlights, keyed by page number. */
   valueOverlays?: Record<number, ValueOverlayBox[]>
-  onValueOverlayClick?: (box: ValueOverlayBox) => void
 }
 
 function isViewerReadyForOverlays(viewer: Viewer | null): viewer is Viewer {
@@ -129,7 +128,6 @@ export const useExtractionHighlights = ({
   onHighlightUpdate,
   onHighlightCreate,
   valueOverlays,
-  onValueOverlayClick,
 }: UseExtractionHighlightsOptions) => {
   useEffect(
     function renderOverlays() {
@@ -197,16 +195,10 @@ export const useExtractionHighlights = ({
           // Added last so values stay above block highlights. They share this
           // pass because clearOverlays() above removes every overlay.
           for (const valueBox of valueOverlays?.[pageIndex + 1] ?? []) {
-            const element = createValueOverlayElement(valueBox)
-            if (onValueOverlayClick) {
-              trackers.push(
-                new OpenSeadragon.MouseTracker({
-                  element,
-                  clickHandler: () => onValueOverlayClick(valueBox),
-                })
-              )
-            }
-            viewer.addOverlay(element, toOverlayBounds(valueBox, pageBounds))
+            viewer.addOverlay(
+              createValueOverlayElement(valueBox),
+              toOverlayBounds(valueBox, pageBounds)
+            )
           }
         }
       }
@@ -230,7 +222,6 @@ export const useExtractionHighlights = ({
       onHighlightUpdate,
       createdHighlightIds,
       valueOverlays,
-      onValueOverlayClick,
     ]
   )
 

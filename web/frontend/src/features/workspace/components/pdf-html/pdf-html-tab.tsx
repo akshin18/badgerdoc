@@ -5,13 +5,6 @@ import { cn } from '@/helpers/utils'
 import type { BadgerDocExtractionPage } from '@/shared/api/badgerdoc'
 import { parsePdfHtmlPages } from '@/features/workspace/helpers/placeholders'
 
-export interface PlaceholderFocusRequest {
-  key: string
-  page: number
-  /** Changes on every request so the same placeholder can be focused twice. */
-  nonce: number
-}
-
 interface PdfHtmlTabProps {
   isLoading: boolean
   pages?: BadgerDocExtractionPage[]
@@ -19,7 +12,6 @@ interface PdfHtmlTabProps {
   onPageNavigate: (page: number) => void
   onSaveValue: (key: string, value: string) => Promise<unknown>
   savingKeys: ReadonlySet<string>
-  focusRequest?: PlaceholderFocusRequest | null
 }
 
 const MIN_FONT_SCALE = 0.85
@@ -41,11 +33,8 @@ export function PdfHtmlTab({
   onPageNavigate,
   onSaveValue,
   savingKeys,
-  focusRequest,
 }: PdfHtmlTabProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const cancelledKeyRef = useRef<string | null>(null)
-  const handledFocusNonceRef = useRef<number | null>(null)
   // Text typed but not saved yet, shared by all occurrences of a key.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
 
@@ -82,13 +71,10 @@ export function PdfHtmlTab({
   const commit = useCallback(
     (key: string) => {
       const draft = drafts[key]
-      if (cancelledKeyRef.current === key) {
-        cancelledKeyRef.current = null
-        discardDraft(key)
-        return
-      }
       if (draft === undefined) return
-      if (draft.trim() === (savedValues[key] ?? '')) {
+      // While a save of this key is running, the saved value is about to
+      // change, so even a draft equal to it has to be saved.
+      if (!savingKeys.has(key) && draft.trim() === (savedValues[key] ?? '')) {
         discardDraft(key)
         return
       }
@@ -98,7 +84,7 @@ export function PdfHtmlTab({
         () => undefined
       )
     },
-    [discardDraft, drafts, onSaveValue, savedValues]
+    [discardDraft, drafts, onSaveValue, savedValues, savingKeys]
   )
 
   useEffect(
@@ -110,27 +96,9 @@ export function PdfHtmlTab({
       const view = container.getBoundingClientRect()
       const target = section.getBoundingClientRect()
       const isOutOfView = target.bottom <= view.top || target.top >= view.bottom
-      if (isOutOfView) section.scrollIntoView?.({ block: 'start' })
+      if (isOutOfView) section.scrollIntoView({ block: 'start' })
     },
     [currentPage]
-  )
-
-  useEffect(
-    function focusRequestedPlaceholder() {
-      if (!focusRequest || handledFocusNonceRef.current === focusRequest.nonce) return
-
-      const selector = `[data-placeholder-key="${CSS.escape(focusRequest.key)}"]`
-      const input =
-        scrollRef.current?.querySelector<HTMLInputElement>(
-          `[data-page="${focusRequest.page}"] ${selector}`
-        ) ?? scrollRef.current?.querySelector<HTMLInputElement>(selector)
-      if (!input) return
-
-      handledFocusNonceRef.current = focusRequest.nonce
-      input.focus()
-      input.scrollIntoView?.({ block: 'center' })
-    },
-    [focusRequest, parsedPages]
   )
 
   if (isLoading) {
@@ -147,9 +115,6 @@ export function PdfHtmlTab({
       <div className="flex h-full flex-col items-center justify-center p-8 text-center">
         <FileText className="mb-4 h-12 w-12 text-muted-foreground" />
         <h3 className="text-lg font-medium">No data available</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          The HTML view is built from the text layer of a PDF. This document has none.
-        </p>
       </div>
     )
   }
@@ -195,7 +160,7 @@ export function PdfHtmlTab({
             </button>
 
             {page.blocks.map((block) => (
-              <div key={block.id} data-block={block.id} className="mb-4 last:mb-0">
+              <div key={block.id} className="mb-4 last:mb-0">
                 {block.lines.map((line) => {
                   const scale =
                     bodyLineHeight && line.height
@@ -232,14 +197,10 @@ export function PdfHtmlTab({
                             onBlur={() => commit(part.key)}
                             onKeyDown={(event) => {
                               if (event.key === 'Enter') event.currentTarget.blur()
-                              if (event.key === 'Escape') {
-                                cancelledKeyRef.current = part.key
-                                event.currentTarget.blur()
-                              }
                             }}
                             className={cn(
                               // field-sizing fits the input to its text; `size` is the fallback.
-                              'mx-0.5 inline-block min-w-8 rounded-sm border-b-2 border-dashed px-1 font-[inherit] text-[length:inherit] leading-tight outline-none field-sizing-content',
+                              'mx-0.5 inline-block max-w-full min-w-8 rounded-sm border-b-2 border-dashed px-1 font-[inherit] text-[length:inherit] leading-tight outline-none field-sizing-content',
                               'focus:border-solid focus:border-primary focus:bg-background',
                               value
                                 ? 'border-emerald-500 bg-emerald-500/10'

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import type { BadgerDocExtractionPage } from '@/shared/api/badgerdoc'
+import { getApiAdapter } from '@/shared/api/adapters/factory'
 import { extractionPagesKeys, useBadgerDocExtractionPages } from '@/shared/api/hooks'
 import { useExtractionApi } from '@/features/workspace/hooks/extraction-api'
 import {
@@ -29,12 +29,13 @@ export function usePlaceholderValues(documentId: string) {
       setSavingKeys((prev) => new Set(prev).add(key))
 
       const save = async () => {
-        const latest =
-          queryClient.getQueryData<BadgerDocExtractionPage[]>(
-            extractionPagesKeys.documentWithTags(documentId, PDF_HTML_TAG)
-          ) ?? []
-        const payload = applyPlaceholderValue(latest, key, value)
-        if (payload.length) await acceptExtraction(payload)
+        // A save rewrites whole pages, so it starts from the server's pages,
+        // not the cache: another session may have saved a value since.
+        const latest = await queryClient.fetchQuery({
+          queryKey: extractionPagesKeys.documentWithTags(documentId, PDF_HTML_TAG),
+          queryFn: () => getApiAdapter().extractions.getLatestExtraction(documentId, PDF_HTML_TAG),
+        })
+        await acceptExtraction(applyPlaceholderValue(latest, key, value))
       }
 
       const result = queueRef.current.then(save)

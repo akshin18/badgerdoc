@@ -152,18 +152,18 @@ export const createHighlightElement = (
 export interface ValueOverlayBox extends OverlayBox {
   /** Text to draw; an empty string only outlines the box. */
   text: string
-  label: string
 }
 
+// pointer-events-none: clicks go to the block highlight underneath.
 const VALUE_OVERLAY_CLASS =
-  'relative box-border cursor-pointer [container-type:size] ' +
+  'pointer-events-none relative box-border [container-type:size] ' +
   'data-[filled=false]:border data-[filled=false]:border-dashed data-[filled=false]:border-amber-500 ' +
-  'data-[filled=false]:bg-amber-300/30 data-[filled=false]:hover:bg-amber-300/50'
+  'data-[filled=false]:bg-amber-300/30'
 
 // The box is a size container, so cqh units make the text follow the zoom.
 const VALUE_OVERLAY_TEXT_CLASS =
   'absolute left-0 top-0 flex h-full w-max min-w-full items-center whitespace-nowrap bg-white ' +
-  'px-[8cqh] text-[length:100cqh] leading-none text-black outline outline-1 outline-emerald-500/70'
+  'px-[8cqh] text-[length:100cqh] leading-none text-black outline outline-emerald-500/70'
 
 export const createValueOverlayElement = (box: ValueOverlayBox): HTMLDivElement => {
   const el = document.createElement('div')
@@ -171,7 +171,6 @@ export const createValueOverlayElement = (box: ValueOverlayBox): HTMLDivElement 
   el.className = VALUE_OVERLAY_CLASS
   el.style.width = '100%'
   el.style.height = '100%'
-  el.title = box.label
   el.dataset.filled = String(Boolean(box.text))
 
   if (box.text) {

@@ -30,11 +30,13 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
+// The server state: every saved page replaces the latest one.
+let latest = hocrPage('#client_name', '#start_date')
+
 describe('usePlaceholderValues', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // The server state: every saved page replaces the latest one.
-    let latest = hocrPage('#client_name', '#start_date')
+    latest = hocrPage('#client_name', '#start_date')
     extractionsAdapter.getLatestExtraction.mockImplementation(async () => [latest])
     extractionsAdapter.createExtraction.mockImplementation(async ({ tags }) => ({ id: 9, tags }))
     extractionsAdapter.updateExtractionPage.mockRejectedValue(new Error('no page yet'))
@@ -50,9 +52,9 @@ describe('usePlaceholderValues', () => {
 
     await waitFor(() => expect(result.current.pages).toHaveLength(1))
     expect(extractionsAdapter.getLatestExtraction).toHaveBeenCalledWith('42', 'pdf-html')
-    expect(result.current.overlays[1].map((overlay) => overlay.label)).toEqual([
-      '#client_name',
-      '#start_date',
+    expect(result.current.overlays[1].map((overlay) => overlay.id)).toEqual([
+      'word_1_1',
+      'word_1_2',
     ])
   })
 
@@ -96,6 +98,19 @@ describe('usePlaceholderValues', () => {
     const lastSaved = extractionsAdapter.createExtractionPage.mock.calls.at(-1)?.[0].content
     expect(lastSaved).toContain('data-placeholder="client_name">ACME Ltd</span>')
     expect(lastSaved).toContain('data-placeholder="start_date">2027-01-01</span>')
+  })
+
+  it('keeps a value another session saved after this one loaded', async () => {
+    const { result } = renderHook(() => usePlaceholderValues('42'), { wrapper })
+    await waitFor(() => expect(result.current.pages).toHaveLength(1))
+    latest = hocrPage('#client_name', '2027-01-01')
+
+    await act(async () => {
+      await result.current.saveValue('client_name', 'ACME Ltd')
+    })
+
+    expect(latest.content).toContain('data-placeholder="client_name">ACME Ltd</span>')
+    expect(latest.content).toContain('data-placeholder="start_date">2027-01-01</span>')
   })
 
   it('reports a failed save and lets the next save run', async () => {

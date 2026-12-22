@@ -32,15 +32,15 @@ export const mockExtractionsAdapter: ExtractionsAdapter = {
     void delay(200)
     return createExtractionMock
   },
-  createExtractionPage: async (params): Promise<BadgerDocExtractionPage> => {
+  createExtractionPage: async (): Promise<BadgerDocExtractionPage> => {
     void delay(200)
-    if (params.content?.includes('data-placeholder')) {
-      savedPdfHtmlPages.set(params.pageNumber, params.content)
-    }
     return extractionPageMock
   },
   updateExtractionPage: async (params): Promise<BadgerDocExtractionPage> => {
     void delay(200)
+    if (params.content?.includes('data-placeholder')) {
+      savedPdfHtmlPages.set(params.pageNumber, params.content)
+    }
     return {
       ...extractionPageMock,
       page_number: params.pageNumber,

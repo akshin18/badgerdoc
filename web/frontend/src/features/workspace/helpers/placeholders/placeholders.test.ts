@@ -41,14 +41,6 @@ describe('parsePdfHtmlPages', () => {
       { type: 'placeholder', id: 'word_1_5', key: 'start_date', value: '2026-01-01' },
     ])
   })
-
-  it('shows blocks that have no line markup', () => {
-    const [parsed] = parsePdfHtmlPages([
-      page(1, `<div class='ocr_carea' id='block_1_1' title='bbox 1 1 9 9'>Plain text</div>`),
-    ])
-
-    expect(parsed.blocks[0].lines[0].parts).toEqual([{ type: 'text', text: 'Plain text' }])
-  })
 })
 
 describe('getPlaceholderOverlays', () => {
@@ -63,11 +55,9 @@ describe('getPlaceholderOverlays', () => {
         y: 0.1,
         width: 0.2,
         height: 0.02,
-        key: 'client_name',
         text: '',
-        label: '#client_name',
       },
-      expect.objectContaining({ id: 'word_1_5', key: 'start_date', text: '2026-01-01' }),
+      expect.objectContaining({ id: 'word_1_5', text: '2026-01-01' }),
     ])
     expect(overlays[2]).toHaveLength(1)
   })

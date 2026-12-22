@@ -1,1 +1,1 @@
-export { PdfHtmlTab, type PlaceholderFocusRequest } from './pdf-html-tab'
+export { PdfHtmlTab } from './pdf-html-tab'

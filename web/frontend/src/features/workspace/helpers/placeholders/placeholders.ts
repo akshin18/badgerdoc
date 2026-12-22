@@ -1,5 +1,5 @@
 import type { BadgerDocExtractionPage } from '@/shared/api/badgerdoc'
-import type { OverlayBox } from '@/shared/api/badgerdoc/types'
+import type { ValueOverlayBox } from '@/components/collection-viewer/highlight-utils'
 import { getPageTitle, toHOCR } from '@/features/workspace/helpers/extraction-utils'
 
 /** Tag of the extraction produced by BadgerdocPDFHTMLConvertWorkflow. */
@@ -7,12 +7,12 @@ export const PDF_HTML_TAG = 'pdf-html'
 
 const PLACEHOLDER_ATTRIBUTE = 'data-placeholder'
 
-export interface TextPart {
+interface TextPart {
   type: 'text'
   text: string
 }
 
-export interface PlaceholderPart {
+interface PlaceholderPart {
   type: 'placeholder'
   id: string
   key: string
@@ -20,28 +20,11 @@ export interface PlaceholderPart {
   value: string
 }
 
-export interface PdfHtmlLine {
+interface PdfHtmlLine {
   id: string
   /** Line box height in hOCR units; a proxy for the font size. */
   height: number
   parts: Array<TextPart | PlaceholderPart>
-}
-
-export interface PdfHtmlBlock {
-  id: string
-  lines: PdfHtmlLine[]
-}
-
-export interface PdfHtmlPage {
-  pageNumber: number
-  blocks: PdfHtmlBlock[]
-}
-
-export interface PlaceholderOverlay extends OverlayBox {
-  key: string
-  /** Text drawn over the page; empty while unfilled. */
-  text: string
-  label: string
 }
 
 function parse(content?: string) {
@@ -70,15 +53,10 @@ function readParts(line: Element) {
     else parts.push({ type: 'text', text })
   }
 
-  line.childNodes.forEach((node, index) => {
+  line.childNodes.forEach((node) => {
     const key = node instanceof Element ? node.getAttribute(PLACEHOLDER_ATTRIBUTE) : null
     if (node instanceof Element && key) {
-      parts.push({
-        type: 'placeholder',
-        id: node.id || `${line.id}_${index}`,
-        key,
-        value: readValue(node),
-      })
+      parts.push({ type: 'placeholder', id: node.id, key, value: readValue(node) })
     } else {
       pushText((node.textContent || '').replace(/\s+/g, ' '))
     }
@@ -88,54 +66,40 @@ function readParts(line: Element) {
 }
 
 /** hOCR pages → blocks, lines and parts the HTML view can render. */
-export function parsePdfHtmlPages(pages: BadgerDocExtractionPage[] = []): PdfHtmlPage[] {
-  return pages.map((page) => {
-    const doc = parse(page.content)
-    const blocks = Array.from(doc.querySelectorAll('.ocr_carea')).map((block, blockIndex) => {
-      const lineElements = Array.from(block.querySelectorAll('.ocr_line'))
-      // A block without line markup is still shown, as a single line.
-      const sources = lineElements.length ? lineElements : [block]
-      return {
-        id: block.id || `block_${page.page_number}_${blockIndex + 1}`,
-        lines: sources.map((line, lineIndex) => {
-          const bbox = readBBox(line)
-          return {
-            id: line === block ? `${block.id}_line` : line.id || `${block.id}_${lineIndex}`,
-            height: lineElements.length && bbox ? bbox.y2 - bbox.y1 : 0,
-            parts: readParts(line),
-          }
-        }),
-      }
-    })
-
-    return { pageNumber: page.page_number, blocks }
-  })
+export function parsePdfHtmlPages(pages: BadgerDocExtractionPage[] = []) {
+  return pages.map((page) => ({
+    pageNumber: page.page_number,
+    blocks: Array.from(parse(page.content).querySelectorAll('.ocr_carea')).map((block) => ({
+      id: block.id,
+      lines: Array.from(block.querySelectorAll('.ocr_line')).map((line): PdfHtmlLine => {
+        const bbox = readBBox(line)
+        return { id: line.id, height: bbox ? bbox.y2 - bbox.y1 : 0, parts: readParts(line) }
+      }),
+    })),
+  }))
 }
 
 /** Placeholder boxes per page, normalized to the page like block highlights. */
 export function getPlaceholderOverlays(
   pages: BadgerDocExtractionPage[] = []
-): Record<number, PlaceholderOverlay[]> {
-  const overlays: Record<number, PlaceholderOverlay[]> = {}
+): Record<number, ValueOverlayBox[]> {
+  const overlays: Record<number, ValueOverlayBox[]> = {}
 
   for (const page of pages) {
-    const boxes: PlaceholderOverlay[] = []
+    const boxes: ValueOverlayBox[] = []
     parse(page.content)
       .querySelectorAll(`[${PLACEHOLDER_ATTRIBUTE}]`)
-      .forEach((element, index) => {
+      .forEach((element) => {
         const bbox = readBBox(element)
-        const key = element.getAttribute(PLACEHOLDER_ATTRIBUTE)
-        if (!bbox || !key) return
+        if (!bbox) return
         boxes.push({
-          id: element.id || `placeholder_${page.page_number}_${index}`,
+          id: element.id,
           page: page.page_number,
           x: bbox.x1 / 1000,
           y: bbox.y1 / 1000,
           width: (bbox.x2 - bbox.x1) / 1000,
           height: (bbox.y2 - bbox.y1) / 1000,
-          key,
           text: readValue(element),
-          label: `#${key}`,
         })
       })
     if (boxes.length) overlays[page.page_number] = boxes

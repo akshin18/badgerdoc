@@ -38,7 +38,6 @@ interface CollectionViewerProps {
   pageChatContext?: PageChatContext
   /** Read-only texts drawn over the pages, e.g. saved placeholder values. */
   valueOverlays?: Record<number, ValueOverlayBox[]>
-  onValueOverlayClick?: (box: ValueOverlayBox) => void
 }
 
 export function CollectionViewer({
@@ -56,7 +55,6 @@ export function CollectionViewer({
   createdHighlightIds,
   pageChatContext,
   valueOverlays,
-  onValueOverlayClick,
 }: CollectionViewerProps) {
   const { data: pages, isLoading } = useDocumentPages(documentId)
   const [isDownloading, setIsDownloading] = useState(false)
@@ -115,8 +113,7 @@ export function CollectionViewer({
     onHighlightClick,
     onHighlightUpdate,
     onHighlightCreate,
-    valueOverlays,
-    onValueOverlayClick,
+    valueOverlays: isPngFallback ? undefined : valueOverlays,
   })
   const { goToPage } = useCurrentPageSync({
     viewer,

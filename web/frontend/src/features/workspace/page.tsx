@@ -34,17 +34,14 @@ import { ExtractionResultsTab } from '@/features/workspace/components/extraction
 import { DocumentOverviewPopover } from '@/features/workspace/components/document-overview'
 import { NoExtractionTagsEmptyState } from '@/features/workspace/components/no-extraction-tags-empty-state'
 import { AgentLogsTab } from '@/features/workspace/components/agent-logs'
-import { PdfHtmlTab, type PlaceholderFocusRequest } from '@/features/workspace/components/pdf-html'
+import { PdfHtmlTab } from '@/features/workspace/components/pdf-html'
 import { usePlaceholderValues } from '@/features/workspace/hooks/use-placeholder-values'
 import { PDF_HTML_TAG } from '@/features/workspace/helpers/placeholders'
-import type { ValueOverlayBox } from '@/components/collection-viewer/highlight-utils'
-import type { OverlayBox } from '@/shared/api/badgerdoc/types'
 import { agentLogsKeys } from '@/shared/api/hooks/use-agent-logs'
 import type { WorkflowScope } from '@/shared/api/adapters/types'
 import type { Document } from '@/shared/types/api'
 
 const AGENT_CONTEXT_SCOPES: WorkflowScope[] = ['document', 'page']
-const NO_HIGHLIGHTS: Record<number, OverlayBox[]> = {}
 
 export function WorkspacePage() {
   // Support both /tasks/$taskId and legacy /document/$id routes
@@ -107,7 +104,8 @@ export function WorkspacePage() {
   }, [search, navigate])
 
   // Use extraction tab IDs directly as tag names for API calls (tags have hyphens, not spaces).
-  const activeTagName = !isAgentTab && activeTab ? activeTab : undefined
+  // The PDF HTML tab loads and saves its own extraction (usePlaceholderValues).
+  const activeTagName = !isAgentTab && !isPdfHtmlTab && activeTab ? activeTab : undefined
 
   const { data: extractionPages, isLoading: extractionLoading } = useBadgerDocExtractionPages(
     documentId,
@@ -178,8 +176,7 @@ export function WorkspacePage() {
 
   const [isEditMode, setIsEditMode] = useState(false)
   const [isRunningInference, setIsRunningInference] = useState(false)
-  // The PDF HTML tab edits placeholder values only, never block geometry.
-  const canUseEditingMode = Boolean(activeTagName) && !isPdfHtmlTab
+  const canUseEditingMode = Boolean(activeTagName)
   const {
     currentPage,
     setCurrentPage,
@@ -244,8 +241,6 @@ export function WorkspacePage() {
 
   // Loaded on every tab so saved values stay visible in the PDF view.
   const placeholders = usePlaceholderValues(documentId)
-  const [placeholderFocusRequest, setPlaceholderFocusRequest] =
-    useState<PlaceholderFocusRequest | null>(null)
 
   const handleSaveExtraction = useCallback(async () => {
     if (!pendingPayload?.length) return
@@ -366,18 +361,6 @@ export function WorkspacePage() {
     [navigate, taskId, currentRoute, documentId, taskFiltersSearch, setActiveBlockId]
   )
 
-  const handlePlaceholderOverlayClick = useCallback(
-    (box: ValueOverlayBox) => {
-      const overlay = placeholders.overlays[box.page]?.find((item) => item.id === box.id)
-      if (!overlay) return
-
-      if (activeTab !== PDF_HTML_TAG) handleTabChange(PDF_HTML_TAG)
-      setCurrentPage(box.page)
-      setPlaceholderFocusRequest({ key: overlay.key, page: box.page, nonce: Date.now() })
-    },
-    [activeTab, handleTabChange, placeholders.overlays, setCurrentPage]
-  )
-
   const handleContextualRequestSuccess = useCallback(() => {
     extractionRefreshPendingRef.current = true
     handleTabChange(AGENT_TAB_ID)
@@ -461,7 +444,6 @@ export function WorkspacePage() {
     authors: document.authors,
     publicationDate: document.publicationDate,
   }
-  const viewerHighlights = isPdfHtmlTab ? NO_HIGHLIGHTS : highlights
 
   const renderTabContent = () => {
     if (isAgentTab) {
@@ -481,13 +463,13 @@ export function WorkspacePage() {
     if (isPdfHtmlTab) {
       return (
         <PdfHtmlTab
+          key={documentId}
           isLoading={placeholders.isLoading}
           pages={placeholders.pages}
           currentPage={currentPage}
           onPageNavigate={setCurrentPage}
           onSaveValue={placeholders.saveValue}
           savingKeys={placeholders.savingKeys}
-          focusRequest={placeholderFocusRequest}
         />
       )
     }
@@ -585,7 +567,7 @@ export function WorkspacePage() {
               onPageChange={setCurrentPage}
               onHighlightClick={(highlightId) => setActiveBlockId(highlightId)}
               activeHighlightId={activeBlockId}
-              highlights={viewerHighlights}
+              highlights={highlights}
               isEditMode={canUseEditingMode && isEditMode}
               canUseEditMode={canUseEditingMode}
               onToggleEditMode={() => {
@@ -597,7 +579,6 @@ export function WorkspacePage() {
               createdHighlightIds={createdBlockIds}
               pageChatContext={pageChatContext}
               valueOverlays={placeholders.overlays}
-              onValueOverlayClick={handlePlaceholderOverlayClick}
             />
           }
           right={
