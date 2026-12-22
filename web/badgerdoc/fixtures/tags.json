@@ -34,5 +34,14 @@
       "literal": "Deepseek OCR 2",
       "order": 5
     }
+  },
+  {
+    "model": "badgerdoc.tag",
+    "pk": 6,
+    "fields": {
+      "tag": "pdf-html",
+      "literal": "PDF HTML",
+      "order": 0
+    }
   }
 ]

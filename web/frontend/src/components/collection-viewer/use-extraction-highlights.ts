@@ -5,6 +5,7 @@ import { logger } from '@/shared/logger'
 import {
   type NormalizedBBox,
   type ResizeDirection,
+  type ValueOverlayBox,
   MIN_HIGHLIGHT_SIZE,
   DRAW_PREVIEW_CLASS,
   clamp,
@@ -14,6 +15,7 @@ import {
   getNormalizedPointer,
   findPageAtViewportPoint,
   createHighlightElement,
+  createValueOverlayElement,
   isHighlightValid,
 } from '@/components/collection-viewer/highlight-utils'
 
@@ -26,6 +28,8 @@ export interface UseExtractionHighlightsOptions {
   onHighlightClick: (id: string) => void
   onHighlightUpdate: (blockId: string, pageIndex: number, bbox: NormalizedBBox) => void
   onHighlightCreate: (pageIndex: number, bbox: NormalizedBBox) => void
+  /** Read-only texts drawn above the highlights, keyed by page number. */
+  valueOverlays?: Record<number, ValueOverlayBox[]>
 }
 
 function isViewerReadyForOverlays(viewer: Viewer | null): viewer is Viewer {
@@ -123,6 +127,7 @@ export const useExtractionHighlights = ({
   onHighlightClick,
   onHighlightUpdate,
   onHighlightCreate,
+  valueOverlays,
 }: UseExtractionHighlightsOptions) => {
   useEffect(
     function renderOverlays() {
@@ -186,6 +191,15 @@ export const useExtractionHighlights = ({
 
             viewer.addOverlay(element, toOverlayBounds(currentBox, pageBounds))
           }
+
+          // Added last so values stay above block highlights. They share this
+          // pass because clearOverlays() above removes every overlay.
+          for (const valueBox of valueOverlays?.[pageIndex + 1] ?? []) {
+            viewer.addOverlay(
+              createValueOverlayElement(valueBox),
+              toOverlayBounds(valueBox, pageBounds)
+            )
+          }
         }
       }
 
@@ -207,6 +221,7 @@ export const useExtractionHighlights = ({
       isEditMode,
       onHighlightUpdate,
       createdHighlightIds,
+      valueOverlays,
     ]
   )
 

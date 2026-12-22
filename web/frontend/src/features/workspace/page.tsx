@@ -34,6 +34,9 @@ import { ExtractionResultsTab } from '@/features/workspace/components/extraction
 import { DocumentOverviewPopover } from '@/features/workspace/components/document-overview'
 import { NoExtractionTagsEmptyState } from '@/features/workspace/components/no-extraction-tags-empty-state'
 import { AgentLogsTab } from '@/features/workspace/components/agent-logs'
+import { PdfHtmlTab } from '@/features/workspace/components/pdf-html'
+import { usePlaceholderValues } from '@/features/workspace/hooks/use-placeholder-values'
+import { PDF_HTML_TAG } from '@/features/workspace/helpers/placeholders'
 import { agentLogsKeys } from '@/shared/api/hooks/use-agent-logs'
 import type { WorkflowScope } from '@/shared/api/adapters/types'
 import type { Document } from '@/shared/types/api'
@@ -83,6 +86,7 @@ export function WorkspacePage() {
   const requestedTab = search.tag === 'overview' ? undefined : search.tag
   const activeTab = requestedTab || AGENT_TAB_ID
   const isAgentTab = activeTab === AGENT_TAB_ID
+  const isPdfHtmlTab = activeTab === PDF_HTML_TAG
   const hasExtractionTags = orderedExtractionTags.length > 0
   const taskFilters = useMemo(() => taskFiltersFromSearch(search), [search])
   const taskFiltersSearch = useMemo(() => taskFiltersToSearch(taskFilters), [taskFilters])
@@ -100,7 +104,8 @@ export function WorkspacePage() {
   }, [search, navigate])
 
   // Use extraction tab IDs directly as tag names for API calls (tags have hyphens, not spaces).
-  const activeTagName = !isAgentTab && activeTab ? activeTab : undefined
+  // The PDF HTML tab loads and saves its own extraction (usePlaceholderValues).
+  const activeTagName = !isAgentTab && !isPdfHtmlTab && activeTab ? activeTab : undefined
 
   const { data: extractionPages, isLoading: extractionLoading } = useBadgerDocExtractionPages(
     documentId,
@@ -233,6 +238,9 @@ export function WorkspacePage() {
     documentId,
     activeTag: activeTagName,
   })
+
+  // Loaded on every tab so saved values stay visible in the PDF view.
+  const placeholders = usePlaceholderValues(documentId)
 
   const handleSaveExtraction = useCallback(async () => {
     if (!pendingPayload?.length) return
@@ -436,7 +444,6 @@ export function WorkspacePage() {
     authors: document.authors,
     publicationDate: document.publicationDate,
   }
-  const viewerHighlights = highlights
 
   const renderTabContent = () => {
     if (isAgentTab) {
@@ -449,6 +456,20 @@ export function WorkspacePage() {
           isRunningInference={isRunningInference}
           setIsRunningInference={setIsRunningInference}
           onTriggerSuccess={handleContextualRequestSuccess}
+        />
+      )
+    }
+
+    if (isPdfHtmlTab) {
+      return (
+        <PdfHtmlTab
+          key={documentId}
+          isLoading={placeholders.isLoading}
+          pages={placeholders.pages}
+          currentPage={currentPage}
+          onPageNavigate={setCurrentPage}
+          onSaveValue={placeholders.saveValue}
+          savingKeys={placeholders.savingKeys}
         />
       )
     }
@@ -546,7 +567,7 @@ export function WorkspacePage() {
               onPageChange={setCurrentPage}
               onHighlightClick={(highlightId) => setActiveBlockId(highlightId)}
               activeHighlightId={activeBlockId}
-              highlights={viewerHighlights}
+              highlights={highlights}
               isEditMode={canUseEditingMode && isEditMode}
               canUseEditMode={canUseEditingMode}
               onToggleEditMode={() => {
@@ -557,6 +578,7 @@ export function WorkspacePage() {
               onHighlightCreate={handleBlockCreate}
               createdHighlightIds={createdBlockIds}
               pageChatContext={pageChatContext}
+              valueOverlays={placeholders.overlays}
             />
           }
           right={

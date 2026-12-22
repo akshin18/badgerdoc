@@ -5,7 +5,7 @@ from temporalio.worker import Worker
 from badgerdoc_common import helpers, sentry
 from badgerdoc_common.activities import agent_log, document
 from badgerdoc_convert import converters
-from badgerdoc_convert.activities import dzi, pdf
+from badgerdoc_convert.activities import dzi, pdf, pdf_html
 
 helpers.configure_logging()
 
@@ -20,9 +20,11 @@ async def worker():
             workflows=[
                 converters.BadgerdocPNGConvertWorkflow,
                 converters.BadgerdocDZIConvertWorkflow,
+                converters.BadgerdocPDFHTMLConvertWorkflow,
             ],
             activities=[
                 pdf.download_and_convert_document,
+                pdf_html.convert_pdf_to_hocr,
                 dzi.convert_to_dzi,
                 document.badgerdoc_get_document,
                 agent_log.write_agent_log,
