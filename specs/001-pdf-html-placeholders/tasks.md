@@ -3,8 +3,11 @@
 ## How to try it
 
 1. `docker compose up --build`, then the first-run steps in `CLAUDE.md`.
-2. Upload `sample/chrome-printed-agreement.pdf` (in this folder).
-3. Open the document and select the `PDF HTML` tab. Type a value into a
+2. Log in at `http://localhost/admin/login/?next=/ui/documents/`. The UI has
+   no login page of its own; without the session cookie every API call
+   returns 401 and the pages stay empty.
+3. Upload `sample/chrome-printed-agreement.pdf` (in this folder).
+4. Open the document and select the `PDF HTML` tab. Type a value into a
    placeholder and press Enter; it appears on the page image on the left.
 
 `evidence/workspace.png` shows the result. The long value in it covers the
