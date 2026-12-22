@@ -34,6 +34,7 @@ export function usePlaceholderValues(documentId: string) {
         const latest = await queryClient.fetchQuery({
           queryKey: extractionPagesKeys.documentWithTags(documentId, PDF_HTML_TAG),
           queryFn: () => getApiAdapter().extractions.getLatestExtraction(documentId, PDF_HTML_TAG),
+          staleTime: 0,
         })
         await acceptExtraction(applyPlaceholderValue(latest, key, value))
       }

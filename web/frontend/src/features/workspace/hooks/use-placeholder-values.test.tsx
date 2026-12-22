@@ -26,7 +26,10 @@ const hocrPage = (name: string, date: string) => ({
 })
 
 function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // staleTime as in App.tsx: a save must not trust the cache.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+  })
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
